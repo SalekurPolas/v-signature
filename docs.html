@@ -428,6 +428,12 @@
                                 <td>canvas line segment join parameter (round, bevel, miter).</td>
                             </tr>
                             <tr>
+                                <td><code>pressure</code></td>
+                                <td><code>boolean</code></td>
+                                <td><code>true</code></td>
+                                <td>vary line width with stylus pressure (Apple Pencil, Surface pen). Mouse and touch are unaffected.</td>
+                            </tr>
+                            <tr>
                                 <td><code>pen</code></td>
                                 <td><code>string</code></td>
                                 <td><code>'default'</code></td>
@@ -549,17 +555,17 @@
                             <tr>
                                 <td><code>clear()</code></td>
                                 <td><code>void</code></td>
-                                <td>erases all stroke data, resets guide lines, and clears data outputs.</td>
+                                <td>erases all stroke data, resets guide lines, and clears data outputs. Can be undone with <code>undo()</code>.</td>
                             </tr>
                             <tr>
                                 <td><code>undo()</code></td>
                                 <td><code>void</code></td>
-                                <td>reverts the last captured stroke and redraws the canvas.</td>
+                                <td>reverts the last action (a stroke or a <code>clear()</code>) and redraws the canvas.</td>
                             </tr>
                             <tr>
                                 <td><code>redo()</code></td>
                                 <td><code>void</code></td>
-                                <td>restores the last reverted stroke and redraws the canvas.</td>
+                                <td>restores the last reverted action and redraws the canvas.</td>
                             </tr>
                             <tr>
                                 <td><code>disable()</code></td>
@@ -583,18 +589,28 @@
                             </tr>
                             <tr>
                                 <td><code>on(event, callback)</code></td>
-                                <td><code>void</code></td>
-                                <td>registers event callback (e.g. <code>'change'</code>, returning new base64 data stream).</td>
+                                <td><code>this</code></td>
+                                <td>adds a listener for <code>'change'</code> (new base64 data or <code>null</code>), <code>'begin'</code> or <code>'end'</code>. Several listeners per event are allowed; returns the pad for chaining.</td>
+                            </tr>
+                            <tr>
+                                <td><code>off(event, callback?)</code></td>
+                                <td><code>this</code></td>
+                                <td>removes a listener, or every listener for the event when no callback is given.</td>
                             </tr>
                             <tr>
                                 <td><code>toData()</code></td>
                                 <td><code>Point[][]</code></td>
-                                <td>exports array logs containing raw coordinates and speed physics data.</td>
+                                <td>exports a copy of the raw coordinates and speed physics data.</td>
                             </tr>
                             <tr>
                                 <td><code>fromData(data)</code></td>
+                                <td><code>boolean</code></td>
+                                <td>imports and renders vector coordinates. Returns <code>false</code> and leaves the pad unchanged if the data is invalid.</td>
+                            </tr>
+                            <tr>
+                                <td><code>destroy()</code></td>
                                 <td><code>void</code></td>
-                                <td>imports and renders vector coordinates onto the canvas area.</td>
+                                <td>removes every listener the pad added (pointer, buttons, resize). Call it when a component unmounts.</td>
                             </tr>
                             <tr>
                                 <td><code>toPNG()</code></td>

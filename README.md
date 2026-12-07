@@ -21,6 +21,8 @@ Designed for seamless integration into Laravel, React, Vue, Angular, Node, and v
 * 🏢 **Watermark Support**: Draw transparent text watermarks rotated behind drawings.
 * 🖱️ **Custom Pointer Cursors**: Self-contained SVG pointers (fountain pen, quill, pencil) that work anywhere.
 * ✂️ **Whitespace Autocropping**: Trim margins automatically to export only the signature bounding box.
+* ✍️ **Stylus Pressure**: Apple Pencil and other pens vary line width with pressure.
+* ↩️ **Full Undo History**: undo and redo strokes, including clearing the pad.
 * 💾 **Multiple Formats**: Export drawings as SVG (vector XML code), JPEG, standard PNG, or trimmed PNG.
 * 🎨 **Photoshop Studio UI**: Responsive, fullscreen, double-sidebar playground demo page.
 
@@ -128,7 +130,10 @@ const signature = new vSignature('signature-data', {
         // guideline baseline layer
         guideLine: null, // text description (e.g. "sign here") or true for line only
         guideLineColor: 'rgba(0, 0, 0, 0.15)',
-        guideLineExport: false // set true to burn guideline into export files
+        guideLineExport: false, // set true to burn guideline into export files
+
+        // stylus pressure (Apple Pencil, Surface pen, etc.) varies line width
+        pressure: true
     }
 });
 ```
@@ -137,12 +142,19 @@ const signature = new vSignature('signature-data', {
 
 ## Public Methods
 
-- **`on(event, callback)`**: Register an event callback for canvas updates.
+- **`on(event, callback)`**: Listen for an event. Events: `'change'` (receives the PNG data URL, or `null` when empty), `'begin'` (receives the pointer event when a stroke starts) and `'end'` (when a stroke finishes). You can add several listeners for the same event; `on()` returns the pad, so calls can be chained.
   ```javascript
-  // listen to changes
-  signature.on('change', (data) => {
-      console.log('signature changed: ', data);
-  });
+  signature
+      .on('begin', () => console.log('started signing'))
+      .on('end', () => console.log('finished a stroke'))
+      .on('change', (data) => console.log('signature changed: ', data));
+  ```
+
+- **`off(event, callback?)`**: Remove a listener. Without `callback`, removes every listener for that event.
+  ```javascript
+  const onChange = (data) => console.log(data);
+  signature.on('change', onChange);
+  signature.off('change', onChange);
   ```
 
 - **`isEmpty()`**: Returns `true` if the signature canvas is empty.
@@ -162,17 +174,17 @@ const signature = new vSignature('signature-data', {
   signature.enable();
   ```
 
-- **`clear()`**: Wipes all strokes and resets the canvas state.
+- **`clear()`**: Wipes all strokes and resets the canvas state. Clearing can be undone with `undo()`.
   ```javascript
   signature.clear();
   ```
 
-- **`undo()`**: Undo the last drawn vector stroke.
+- **`undo()`**: Undo the last action (a stroke, or a `clear()`).
   ```javascript
   signature.undo();
   ```
 
-- **`redo()`**: Redo the last undone vector stroke.
+- **`redo()`**: Redo the last undone action.
   ```javascript
   signature.redo();
   ```
@@ -242,15 +254,44 @@ const signature = new vSignature('signature-data', {
   signature.downloadTrimmedSVG();
   ```
 
-- **`toData()`**: Exports raw array of stroke coordinates and speed dynamics.
+- **`toData()`**: Exports a copy of the raw stroke coordinates and speed dynamics. Changing the returned array does not affect the pad.
   ```javascript
   const strokes = signature.toData();
   ```
 
-- **`fromData(data)`**: Imports and renders raw coordinates onto the signature canvas.
+- **`fromData(data)`**: Imports and renders raw coordinates onto the signature canvas. Returns `true` on success, or `false` if the data is invalid (the pad is left unchanged).
   ```javascript
-  signature.fromData(strokes);
+  if (!signature.fromData(strokes)) {
+      console.warn('saved signature could not be loaded');
+  }
   ```
+
+- **`destroy()`**: Removes every event listener the pad added (pointer, buttons, resize). Call it when removing the pad, for example when a React or Vue component unmounts.
+  ```javascript
+  signature.destroy();
+  ```
+
+---
+
+## Upgrading
+
+Changes in the next release that can affect existing code:
+
+- **`on('change', cb)` adds a listener instead of replacing the previous one.** If you call `on()` again with a new callback (for example on every render), remove the old one first with `off('change', oldCallback)`, or register once. Setting `pad.onChange` directly still works as a single callback.
+- **`clear()` can be undone.** `undo()` right after `clear()` brings the signature back.
+- **`redoStack` holds history entries** (`{ type: 'stroke', stroke }` or `{ type: 'clear', strokes }`) instead of raw strokes. Its length still tells you whether `redo()` will do anything.
+- **`fromData()` returns `true` or `false`** and ignores invalid data instead of drawing it.
+- **The signature keeps its proportions when the pad is resized.** It scales by the smaller of the width and height changes, so it no longer stretches when only the width changes.
+
+---
+
+## Testing
+
+```sh
+npm test
+```
+
+Tests use Node's built-in test runner with a small fake canvas, so no browser or extra dependencies are needed.
 
 ---
 
