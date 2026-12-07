@@ -254,6 +254,10 @@ const signature = new vSignature('signature-data', {
 
 ---
 
+## Contributing
+
+Contributions are welcome! Please open pull requests against the **`develop`** branch (`master` holds stable releases). Branch naming, commit style and checks are in [CONTRIBUTING.md](.github/CONTRIBUTING.md).
+
 ## License
 
 MIT License. See the [LICENSE](https://github.com/SalekurPolas/v-signature/blob/master/LICENSE) file.
