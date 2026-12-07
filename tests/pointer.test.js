@@ -50,3 +50,25 @@ test('stopDrawing() with no event still finishes the stroke', () => {
     pad.stopDrawing();
     assert.equal(pad.strokes.length, 1);
 });
+
+test('a lost pointerup does not lock the pad', () => {
+    const { input, canvas } = setupDom();
+    const pad = new vSignature(input, { canvas, style: 'gel' });
+    pointer(canvas, 'pointerdown', { id: 1, x: 10, y: 10, pointerType: 'touch' });
+    pointer(canvas, 'pointermove', { id: 1, x: 20, y: 20, pointerType: 'touch' });
+    // pointerup for id 1 never arrives (pad hidden, capture lost)
+    drawStroke(canvas, [[40, 40], [50, 50]], { id: 7, pointerType: 'touch' });
+    assert.equal(pad.isDrawing, false);
+    assert.equal(pad.strokes.length, 2);
+});
+
+test('a touch during a pen stroke does not interrupt it', () => {
+    const { input, canvas } = setupDom();
+    const pad = new vSignature(input, { canvas });
+    pointer(canvas, 'pointerdown', { id: 1, x: 10, y: 10, pointerType: 'pen' });
+    pointer(canvas, 'pointerdown', { id: 2, x: 90, y: 90, pointerType: 'touch' });
+    pointer(canvas, 'pointermove', { id: 1, x: 20, y: 20, pointerType: 'pen' });
+    pointer(canvas, 'pointerup', { id: 1, x: 20, y: 20, pointerType: 'pen' });
+    assert.equal(pad.strokes.length, 1);
+    assert.equal(pad.strokes[0].length, 2);
+});

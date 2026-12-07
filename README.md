@@ -273,6 +273,18 @@ const signature = new vSignature('signature-data', {
 
 ---
 
+## Upgrading
+
+Changes in the next release that can affect existing code:
+
+- **`on('change', cb)` adds a listener instead of replacing the previous one.** If you call `on()` again with a new callback (for example on every render), remove the old one first with `off('change', oldCallback)`, or register once. Setting `pad.onChange` directly still works as a single callback.
+- **`clear()` can be undone.** `undo()` right after `clear()` brings the signature back.
+- **`redoStack` holds history entries** (`{ type: 'stroke', stroke }` or `{ type: 'clear', strokes }`) instead of raw strokes. Its length still tells you whether `redo()` will do anything.
+- **`fromData()` returns `true` or `false`** and ignores invalid data instead of drawing it.
+- **The signature keeps its proportions when the pad is resized.** It scales by the smaller of the width and height changes, so it no longer stretches when only the width changes.
+
+---
+
 ## Testing
 
 ```sh

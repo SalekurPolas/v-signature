@@ -58,7 +58,7 @@ test('clear on empty pad adds no history', () => {
     assert.equal(pad.isEmpty(), true);
 });
 
-test('undo after fromData does nothing', () => {
+test('undo after fromData removes loaded strokes one at a time (as before)', () => {
     const { pad, stroke } = setup();
     stroke(0);
     stroke(5);
@@ -66,5 +66,17 @@ test('undo after fromData does nothing', () => {
     const fresh = setup().pad;
     fresh.fromData(data);
     fresh.undo();
+    assert.equal(fresh.strokes.length, 1);
+    fresh.redo();
     assert.equal(fresh.strokes.length, 2);
+});
+
+test('fromData replaces earlier history', () => {
+    const { pad, stroke } = setup();
+    stroke(0);
+    pad.clear();
+    pad.fromData([[{ x: 1, y: 1 }]]);
+    pad.undo();
+    pad.undo();
+    assert.equal(pad.isEmpty(), true);
 });

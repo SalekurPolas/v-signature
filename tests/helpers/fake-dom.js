@@ -47,8 +47,17 @@ function makeCanvas(width, height) {
     const canvas = makeElement('canvas');
     const ctx = makeContext();
     let rect = { left: 0, top: 0, width, height };
-    canvas.width = 300;
-    canvas.height = 150;
+    // a real canvas stores integer pixel sizes (fractions are truncated)
+    let pixelWidth = 300;
+    let pixelHeight = 150;
+    Object.defineProperty(canvas, 'width', {
+        get: () => pixelWidth,
+        set: (v) => { pixelWidth = Math.trunc(v); },
+    });
+    Object.defineProperty(canvas, 'height', {
+        get: () => pixelHeight,
+        set: (v) => { pixelHeight = Math.trunc(v); },
+    });
     canvas.setRect = (w, h) => { rect = { left: 0, top: 0, width: w, height: h }; };
     canvas.getBoundingClientRect = () => ({ ...rect });
     canvas.getContext = () => ctx;

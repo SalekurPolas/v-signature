@@ -234,18 +234,24 @@ class vSignature {
 
         const ratio = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
         
-        // only update if dimensions actually changed (avoid clearing canvas on unnecessary resizing)
-        if (this.canvasElement.width !== width * ratio || this.canvasElement.height !== height * ratio) {
-            // logical size before the change, used to scale the signature to the new size
-            const oldRatio = this._lastRatio || ratio;
-            const oldWidth = this.canvasElement.width / oldRatio;
-            const oldHeight = this.canvasElement.height / oldRatio;
-            if (this._sized && oldWidth > 0 && oldHeight > 0 && (oldWidth !== width || oldHeight !== height)) {
-                this._scaleStrokes(width / oldWidth, height / oldHeight);
+        const sizeChanged = width !== this._logicalWidth || height !== this._logicalHeight;
+        const ratioChanged = ratio !== this._lastRatio;
+
+        // only update if the logical size or pixel ratio changed (avoid clearing canvas on unnecessary resizing)
+        if (sizeChanged || ratioChanged) {
+            // scale the signature to the new logical size, keeping its proportions
+            if (this._sized && sizeChanged && this._logicalWidth > 0 && this._logicalHeight > 0) {
+                const scale = Math.min(width / this._logicalWidth, height / this._logicalHeight);
+                if (scale !== 1) this._scaleStrokes(scale);
             }
 
-            this.canvasElement.width = width * ratio;
-            this.canvasElement.height = height * ratio;
+            // remember the logical size ourselves: canvas pixel sizes are integers and would drift
+            this._logicalWidth = width;
+            this._logicalHeight = height;
+            this._lastRatio = ratio;
+
+            this.canvasElement.width = Math.round(width * ratio);
+            this.canvasElement.height = Math.round(height * ratio);
             this.context.scale(ratio, ratio);
 
             // redraw signature vector strokes sharply
@@ -253,24 +259,24 @@ class vSignature {
         }
 
         this._sized = true;
-        this._lastRatio = ratio;
     }
 
     // every stroke the pad keeps, including ones that undo/redo can bring back
     _allStoredStrokes() {
-        const all = [...this.strokes];
+        // a Set, because undo/redo can share the same stroke arrays between entries
+        const all = new Set(this.strokes);
         for (const entry of [...this._history, ...this.redoStack]) {
-            if (entry.type === 'clear') all.push(...entry.strokes);
-            else if (entry.type === 'stroke' && entry.stroke) all.push(entry.stroke);
+            if (entry.type === 'clear') entry.strokes.forEach((stroke) => all.add(stroke));
+            else if (entry.type === 'stroke' && entry.stroke) all.add(entry.stroke);
         }
-        return all;
+        return [...all];
     }
 
-    _scaleStrokes(scaleX, scaleY) {
+    _scaleStrokes(scale) {
         for (const stroke of this._allStoredStrokes()) {
             for (const point of stroke) {
-                point.x *= scaleX;
-                point.y *= scaleY;
+                point.x *= scale;
+                point.y *= scale;
             }
         }
     }
@@ -362,17 +368,27 @@ class vSignature {
     }
 
     startDrawing(e) {
-        if (this.options.disabled || this.isDrawing) return;
+        if (this.options.disabled) return;
 
         // only the primary pointer draws: ignore extra fingers, palms and non-main mouse buttons
         if (e.isPrimary === false) return;
         if (e.pointerType === 'mouse' && typeof e.button === 'number' && e.button !== 0) return;
+
+        if (this.isDrawing) {
+            // a new primary pointer of the same type means the old one ended without a pointerup
+            // (e.g. the pad was hidden mid-stroke); finish that stroke instead of locking the pad
+            const samePointer = e.pointerId === this._activePointerId;
+            const sameType = e.pointerType === this._activePointerType;
+            if (samePointer || !sameType) return;
+            this.stopDrawing();
+        }
         
         // Ensure canvas dimensions match container layout before first point is captured
         this.resize();
 
         this.isDrawing = true;
         this._activePointerId = e.pointerId !== undefined ? e.pointerId : null;
+        this._activePointerType = e.pointerType;
         
         // capture pointer events (crucial for smooth drawing outside boundaries)
         try {
@@ -1068,7 +1084,8 @@ class vSignature {
         if (!this._isValidData(data)) return false;
         this.strokes = JSON.parse(JSON.stringify(data)); // deep copy
         this.redoStack = [];
-        this._history = [];
+        // fresh history: each loaded stroke can be undone, like before
+        this._history = this.strokes.map(() => ({ type: 'stroke' }));
         this._redraw();
         this._updateValue();
         return true;
