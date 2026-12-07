@@ -56,7 +56,10 @@ class vSignature {
             guideLineExport: false,
 
             // cursor pointer styles: 'default' | 'pen' | 'feather' | 'pencil' | 'custom' | string
-            pen: 'default'
+            pen: 'default',
+
+            // use stylus pressure (Apple Pencil, Surface pen, etc.) to vary line width
+            pressure: true
         }, flatOptions, options);
     
         this.inputElement = null;
@@ -414,6 +417,10 @@ class vSignature {
         }
 
         const params = this._resolvePenParams(velocity);
+
+        // smoothing keeps using the width before pressure is applied
+        this.lastWidth = params.width;
+        params.width *= this._pressureFactor(e);
         
         // store computed values inside the point coordinates for redraws and exports
         point.width = params.width;
@@ -421,8 +428,6 @@ class vSignature {
         point.shadowBlur = params.shadowBlur;
         point.shadowColor = params.shadowColor;
         point.lineJoin = params.lineJoin;
-        
-        this.lastWidth = params.width;
 
         this.context.lineCap = 'round';
         this.context.lineJoin = params.lineJoin;
@@ -459,6 +464,14 @@ class vSignature {
         this.context.shadowBlur = 0;
 
         [this.lastX, this.lastY] = [position.x, position.y];
+    }
+
+    // 0.5 pressure keeps the width, 1.0 makes it 1.5x, 0.1 makes it 0.6x
+    _pressureFactor(e) {
+        if (!this.options.pressure || !e || e.pointerType !== 'pen') return 1;
+        const pressure = e.pressure;
+        if (typeof pressure !== 'number' || !(pressure > 0) || pressure > 1) return 1;
+        return 0.5 + pressure;
     }
 
     _isActivePointer(e) {

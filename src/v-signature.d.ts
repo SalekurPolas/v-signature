@@ -29,6 +29,9 @@ interface vSignatureOptions {
     guideLineColor?: string;
     guideLineExport?: boolean;
 
+    // stylus pressure: vary line width with pen pressure
+    pressure?: boolean;
+
     // cursor pointer options
     pen?: 'default' | 'crosshair' | 'pen' | 'fountain' | 'quill' | 'feather' | 'pencil' | 'custom' | string;
 }
