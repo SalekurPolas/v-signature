@@ -92,7 +92,7 @@ declare class vSignature {
 
     draw(e: PointerEvent | MouseEvent): void;
 
-    stopDrawing(): void;
+    stopDrawing(e?: PointerEvent | MouseEvent): void;
 
     pauseDrawing(e: PointerEvent | MouseEvent): void;
 

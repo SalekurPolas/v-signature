@@ -79,6 +79,7 @@ class vSignature {
         this.strokes = [];
         this.currentStroke = [];
         this.redoStack = [];
+        this._activePointerId = null;
     
         this.init();
     }
@@ -134,8 +135,8 @@ class vSignature {
         // setup unified pointer events (handles mouse, touch, and pen)
         this.canvasElement.addEventListener('pointerdown', (e) => this.startDrawing(e));
         this.canvasElement.addEventListener('pointermove', (e) => this.draw(e));
-        this.canvasElement.addEventListener('pointerup', () => this.stopDrawing());
-        this.canvasElement.addEventListener('pointercancel', () => this.stopDrawing());
+        this.canvasElement.addEventListener('pointerup', (e) => this.stopDrawing(e));
+        this.canvasElement.addEventListener('pointercancel', (e) => this.stopDrawing(e));
         
         // kept for backwards compatibility
         this.canvasElement.addEventListener('pointerleave', (e) => this.pauseDrawing(e));
@@ -319,12 +320,17 @@ class vSignature {
     }
 
     startDrawing(e) {
-        if (this.options.disabled) return;
+        if (this.options.disabled || this.isDrawing) return;
+
+        // only the primary pointer draws: ignore extra fingers, palms and non-main mouse buttons
+        if (e.isPrimary === false) return;
+        if (e.pointerType === 'mouse' && typeof e.button === 'number' && e.button !== 0) return;
         
         // Ensure canvas dimensions match container layout before first point is captured
         this.resize();
 
         this.isDrawing = true;
+        this._activePointerId = e.pointerId !== undefined ? e.pointerId : null;
         
         // capture pointer events (crucial for smooth drawing outside boundaries)
         try {
@@ -350,6 +356,7 @@ class vSignature {
 
     draw(e) {
         if (this.options.disabled || !this.isDrawing) return;
+        if (!this._isActivePointer(e)) return;
 
         const position = this.pos(e);
         const point = { x: position.x, y: position.y, time: Date.now() };
@@ -415,9 +422,18 @@ class vSignature {
         [this.lastX, this.lastY] = [position.x, position.y];
     }
 
-    stopDrawing() {
+    _isActivePointer(e) {
+        if (!e || e.pointerId === undefined || this._activePointerId === null || this._activePointerId === undefined) {
+            return true;
+        }
+        return e.pointerId === this._activePointerId;
+    }
+
+    stopDrawing(e) {
         if (!this.isDrawing) return;
+        if (!this._isActivePointer(e)) return;
         this.isDrawing = false;
+        this._activePointerId = null;
         
         if (this.currentStroke.length > 0) {
             this.strokes.push(this.currentStroke);
