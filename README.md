@@ -275,7 +275,7 @@ const signature = new vSignature('signature-data', {
 
 ## Upgrading
 
-Changes in the next release that can affect existing code:
+Changes in 1.3.0 that can affect existing code:
 
 - **`on('change', cb)` adds a listener instead of replacing the previous one.** If you call `on()` again with a new callback (for example on every render), remove the old one first with `off('change', oldCallback)`, or register once. Setting `pad.onChange` directly still works as a single callback.
 - **`clear()` can be undone.** `undo()` right after `clear()` brings the signature back.

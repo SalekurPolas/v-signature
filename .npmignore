@@ -1,7 +1,7 @@
 .github/
 .gitignore
 index.html
-test.js
+tests/
 package_review.md
 CVS/
 .DS_Store
