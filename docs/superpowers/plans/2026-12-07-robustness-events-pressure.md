@@ -4,7 +4,7 @@
 
 **Goal:** Fix five real bugs in v-signature and add undoable clear, a multi-listener events API and stylus pressure, all covered by real automated tests.
 
-**Architecture:** All library changes stay in `src/v-signature.js` (one class, no build step) with matching updates to `src/v-signature.d.ts`. Tests use Node's built-in runner (`node --test`) against a small fake DOM/canvas in `test/helpers/fake-dom.js`, driving the pad through dispatched pointer events like a browser would.
+**Architecture:** All library changes stay in `src/v-signature.js` (one class, no build step) with matching updates to `src/v-signature.d.ts`. Tests use Node's built-in runner (`node --test`) against a small fake DOM/canvas in `tests/helpers/fake-dom.js`, driving the pad through dispatched pointer events like a browser would.
 
 **Tech Stack:** Plain ES modules, Node `node:test` + `node:assert/strict`, no dependencies.
 
@@ -32,20 +32,20 @@
 
 - Modify: `src/v-signature.js`: all behaviour changes.
 - Modify: `src/v-signature.d.ts`: public types.
-- Create: `test/helpers/fake-dom.js`: fake `document`, `window`, canvas, 2D context and input element.
-- Create: `test/pointer.test.js`, `test/lifecycle.test.js`, `test/data.test.js`, `test/resize.test.js`, `test/history.test.js`, `test/events.test.js`, `test/pressure.test.js`.
+- Create: `tests/helpers/fake-dom.js`: fake `document`, `window`, canvas, 2D context and input element.
+- Create: `tests/pointer.test.js`, `tests/lifecycle.test.js`, `tests/data.test.js`, `tests/resize.test.js`, `tests/history.test.js`, `tests/events.test.js`, `tests/pressure.test.js`.
 - Delete: `test.js` (demo script with no assertions).
 - Modify: `package.json` (`"test": "node --test"`), `README.md`, `docs.html`.
 
-`node --test` with no arguments finds `test/**/*.test.js` on Node 18 through 24. Do not pass a directory or glob (behaviour differs between versions).
+`node --test` with no arguments finds `tests/**/*.test.js` on Node 18 through 24. Do not pass a directory or glob (behaviour differs between versions).
 
 ---
 
 ### Task 1: Test harness
 
 **Files:**
-- Create: `test/helpers/fake-dom.js`
-- Create: `test/pointer.test.js` (smoke test only in this task)
+- Create: `tests/helpers/fake-dom.js`
+- Create: `tests/pointer.test.js` (smoke test only in this task)
 - Delete: `test.js`
 - Modify: `package.json` scripts.test
 
@@ -57,7 +57,7 @@
 - Produces: `pointer(canvas, type, { x, y, id = 1, primary = true, button = 0, pointerType = 'mouse', pressure = 0.5 })` helper that dispatches `{ clientX: x, clientY: y, pointerId: id, isPrimary: primary, button, pointerType, pressure }`.
 - Produces: `drawStroke(canvas, points, opts)` helper: `pointerdown` at the first point, `pointermove` for each following point, `pointerup` at the last, all with the same `opts`.
 
-- [ ] **Step 1: Write the smoke test** in `test/pointer.test.js`:
+- [ ] **Step 1: Write the smoke test** in `tests/pointer.test.js`:
 
 ```js
 test('draws one stroke from pointer events', () => {
@@ -71,7 +71,7 @@ test('draws one stroke from pointer events', () => {
 ```
 
 - [ ] **Step 2: Set `"test": "node --test"`, delete `test.js`, run `npm test`.** Expected: FAIL until the helper exists.
-- [ ] **Step 3: Implement `test/helpers/fake-dom.js`** per the Interfaces block.
+- [ ] **Step 3: Implement `tests/helpers/fake-dom.js`** per the Interfaces block.
 - [ ] **Step 4: Run `npm test`.** Expected: 1 passing test, 0 failing.
 - [ ] **Step 5: Commit** `test: add node test runner with fake canvas and DOM`.
 
@@ -79,7 +79,7 @@ test('draws one stroke from pointer events', () => {
 
 ### Task 2: Only the primary pointer draws (bug 1)
 
-**Files:** Modify `src/v-signature.js` (`init` pointer listeners, `startDrawing`, `draw`, `stopDrawing`), Test `test/pointer.test.js`.
+**Files:** Modify `src/v-signature.js` (`init` pointer listeners, `startDrawing`, `draw`, `stopDrawing`), Test `tests/pointer.test.js`.
 
 **Interfaces:**
 - Consumes: Task 1 helpers.
@@ -99,7 +99,7 @@ test('draws one stroke from pointer events', () => {
 
 ### Task 3: `destroy()` removes every listener (bug 2)
 
-**Files:** Modify `src/v-signature.js` (`init`, `destroy`), Test `test/lifecycle.test.js`.
+**Files:** Modify `src/v-signature.js` (`init`, `destroy`), Test `tests/lifecycle.test.js`.
 
 **Interfaces:**
 - Produces: private `this._domListeners` array of `[target, type, handler]` and `_listen(target, type, handler)` which adds the listener and records it. `init()` registers every canvas, button and window listener through `_listen`.
@@ -118,7 +118,7 @@ test('draws one stroke from pointer events', () => {
 
 ### Task 4: Safe `toData()` and validated `fromData()` (bugs 3 and 4)
 
-**Files:** Modify `src/v-signature.js` (`toData`, `fromData`), `src/v-signature.d.ts` (`fromData(data): boolean`), Test `test/data.test.js`.
+**Files:** Modify `src/v-signature.js` (`toData`, `fromData`), `src/v-signature.d.ts` (`fromData(data): boolean`), Test `tests/data.test.js`.
 
 **Interfaces:**
 - Produces: `toData(): Point[][]` returns a deep copy. `fromData(data: unknown): boolean` returns `true` and loads valid data, or returns `false` and leaves the pad unchanged. Valid means: an array; every stroke is an array; every point is an object with finite numeric `x` and `y`.
@@ -137,7 +137,7 @@ test('draws one stroke from pointer events', () => {
 
 ### Task 5: Scale strokes when the pad is resized (bug 5)
 
-**Files:** Modify `src/v-signature.js` (`resize`), Test `test/resize.test.js`.
+**Files:** Modify `src/v-signature.js` (`resize`), Test `tests/resize.test.js`.
 
 **Interfaces:**
 - Consumes: `canvas.setRect(width, height)` from Task 1.
@@ -156,7 +156,7 @@ test('draws one stroke from pointer events', () => {
 
 ### Task 6: Undoable `clear()`
 
-**Files:** Modify `src/v-signature.js` (`startDrawing`, `stopDrawing`, `undo`, `redo`, `clear`, `fromData`, constructor), `src/v-signature.d.ts`, Test `test/history.test.js`.
+**Files:** Modify `src/v-signature.js` (`startDrawing`, `stopDrawing`, `undo`, `redo`, `clear`, `fromData`, constructor), `src/v-signature.d.ts`, Test `tests/history.test.js`.
 
 **Interfaces:**
 - Produces: private undo stack `this._history` of entries `{ type: 'stroke' }` or `{ type: 'clear', strokes: Point[][] }`. `redoStack` becomes an array of `{ type: 'stroke', stroke: Point[] }` or `{ type: 'clear', strokes: Point[][] }`. Update its type in the `.d.ts` as `HistoryEntry[]`.
@@ -178,7 +178,7 @@ test('draws one stroke from pointer events', () => {
 
 ### Task 7: Events API
 
-**Files:** Modify `src/v-signature.js` (constructor, `on`, new `off`, `_emit`, `startDrawing`, `stopDrawing`, `_updateValue`, `clear`), `src/v-signature.d.ts`, Test `test/events.test.js`.
+**Files:** Modify `src/v-signature.js` (constructor, `on`, new `off`, `_emit`, `startDrawing`, `stopDrawing`, `_updateValue`, `clear`), `src/v-signature.d.ts`, Test `tests/events.test.js`.
 
 **Interfaces:**
 - Produces: `on(event: 'begin' | 'end' | 'change', cb): this` and `off(event, cb?): this` (without `cb`, removes all listeners for the event). Unknown event names are ignored and still return `this`.
@@ -202,7 +202,7 @@ test('draws one stroke from pointer events', () => {
 
 ### Task 8: Stylus pressure
 
-**Files:** Modify `src/v-signature.js` (defaults, `draw`), `src/v-signature.d.ts` (`pressure?: boolean`), Test `test/pressure.test.js`.
+**Files:** Modify `src/v-signature.js` (defaults, `draw`), `src/v-signature.d.ts` (`pressure?: boolean`), Test `tests/pressure.test.js`.
 
 **Interfaces:**
 - Produces: option `pressure` (default `true`). When on, and `e.pointerType === 'pen'` and `0 < e.pressure <= 1`, the width from `_resolvePenParams` is multiplied by `0.5 + e.pressure` (so 0.5 = unchanged, 1.0 = 1.5×, 0.1 = 0.6×) before it is stored in `point.width`. `lastWidth` keeps the unscaled width, so smoothing is unaffected.
