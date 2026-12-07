@@ -140,7 +140,11 @@ declare class vSignature {
 
     pos(e: PointerEvent | MouseEvent): { x: number; y: number };
 
-    on(event: 'change', callback: (data: string | null) => void): void;
+    on(event: 'change', callback: (data: string | null) => void): this;
+    on(event: 'begin', callback: (e: PointerEvent | MouseEvent) => void): this;
+    on(event: 'end', callback: () => void): this;
+
+    off(event: 'change' | 'begin' | 'end', callback?: (...args: any[]) => void): this;
 
     destroy(): void;
 

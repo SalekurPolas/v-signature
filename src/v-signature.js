@@ -66,6 +66,7 @@ class vSignature {
         this.undoButton = null;
         this.redoButton = null;
         this.onChange = null;
+        this._events = { begin: [], end: [], change: [] };
         this.resizeObserver = null;
         this._windowResizeHandler = null;
     
@@ -386,6 +387,7 @@ class vSignature {
         
         this.lastWidth = (this.options.minWidth || this.options.lineWidth + (this.options.maxWidth || this.options.lineWidth)) / 2;
 
+        this._emit('begin', e);
         if (this.onBegin) {
             this.onBegin(e);
         }
@@ -481,6 +483,7 @@ class vSignature {
 
         this._updateValue();
 
+        this._emit('end');
         if (this.onEnd) {
             this.onEnd();
         }
@@ -650,6 +653,7 @@ class vSignature {
         const dataURL = this.strokes.length > 0 ? this.canvasElement.toDataURL() : '';
         this.inputElement.value = dataURL;
 
+        this._emit('change', dataURL || null);
         if (this.onChange) {
             this.onChange(dataURL || null);
         }
@@ -701,6 +705,7 @@ class vSignature {
             this.inputElement.value = '';
         }
         this._redraw(); // draws watermark/guides again on clean pad
+        this._emit('change', null);
         if (this.onChange) {
             this.onChange(null);
         }
@@ -1057,8 +1062,24 @@ class vSignature {
     }
 
     on(event, callback) {
-        if (event === 'change') {
-            this.onChange = callback;
+        if (this._events[event] && typeof callback === 'function') {
+            this._events[event].push(callback);
+        }
+        return this;
+    }
+
+    off(event, callback) {
+        if (!this._events[event]) return this;
+        this._events[event] = callback
+            ? this._events[event].filter((fn) => fn !== callback)
+            : [];
+        return this;
+    }
+
+    _emit(event, ...args) {
+        // iterate over a copy so listeners can remove themselves safely
+        for (const fn of [...(this._events[event] || [])]) {
+            fn(...args);
         }
     }
 
