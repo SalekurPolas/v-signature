@@ -80,8 +80,15 @@ class vSignature {
         this.currentStroke = [];
         this.redoStack = [];
         this._activePointerId = null;
+        this._domListeners = [];
     
         this.init();
+    }
+
+    // add a DOM listener and remember it so destroy() can remove it
+    _listen(target, type, handler) {
+        target.addEventListener(type, handler);
+        this._domListeners.push([target, type, handler]);
     }
 
     // helper to resolve string selector or dom element
@@ -133,38 +140,38 @@ class vSignature {
         this.resize();
 
         // setup unified pointer events (handles mouse, touch, and pen)
-        this.canvasElement.addEventListener('pointerdown', (e) => this.startDrawing(e));
-        this.canvasElement.addEventListener('pointermove', (e) => this.draw(e));
-        this.canvasElement.addEventListener('pointerup', (e) => this.stopDrawing(e));
-        this.canvasElement.addEventListener('pointercancel', (e) => this.stopDrawing(e));
+        this._listen(this.canvasElement, 'pointerdown', (e) => this.startDrawing(e));
+        this._listen(this.canvasElement, 'pointermove', (e) => this.draw(e));
+        this._listen(this.canvasElement, 'pointerup', (e) => this.stopDrawing(e));
+        this._listen(this.canvasElement, 'pointercancel', (e) => this.stopDrawing(e));
         
         // kept for backwards compatibility
-        this.canvasElement.addEventListener('pointerleave', (e) => this.pauseDrawing(e));
-        this.canvasElement.addEventListener('pointerenter', (e) => this.resumeDrawing(e));
+        this._listen(this.canvasElement, 'pointerleave', (e) => this.pauseDrawing(e));
+        this._listen(this.canvasElement, 'pointerenter', (e) => this.resumeDrawing(e));
 
         if (this.clearButton) {
-            this.clearButton.addEventListener('click', (e) => {
+            this._listen(this.clearButton, 'click', (e) => {
                 e.preventDefault();
                 this.clear();
             });
         }
 
         if (this.saveButton) {
-            this.saveButton.addEventListener('click', (e) => {
+            this._listen(this.saveButton, 'click', (e) => {
                 e.preventDefault();
                 this.downloadPNG();
             });
         }
 
         if (this.undoButton) {
-            this.undoButton.addEventListener('click', (e) => {
+            this._listen(this.undoButton, 'click', (e) => {
                 e.preventDefault();
                 this.undo();
             });
         }
 
         if (this.redoButton) {
-            this.redoButton.addEventListener('click', (e) => {
+            this._listen(this.redoButton, 'click', (e) => {
                 e.preventDefault();
                 this.redo();
             });
@@ -173,7 +180,7 @@ class vSignature {
         // setup window resize listener to keep layout crisp and redraw strokes dynamically
         if (typeof window !== 'undefined') {
             this._windowResizeHandler = () => this.resize();
-            window.addEventListener('resize', this._windowResizeHandler);
+            this._listen(window, 'resize', this._windowResizeHandler);
         }
 
         // setup ResizeObserver to detect when container or modal becomes visible or resizes
@@ -1058,10 +1065,14 @@ class vSignature {
             this.resizeObserver = null;
         }
 
-        if (this._windowResizeHandler && typeof window !== 'undefined') {
-            window.removeEventListener('resize', this._windowResizeHandler);
-            this._windowResizeHandler = null;
+        for (const [target, type, handler] of this._domListeners) {
+            target.removeEventListener(type, handler);
         }
+        this._domListeners = [];
+        this._windowResizeHandler = null;
+
+        this.isDrawing = false;
+        this._activePointerId = null;
     }
 
     isEmpty() {
