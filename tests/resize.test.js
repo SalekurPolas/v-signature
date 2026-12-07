@@ -34,3 +34,14 @@ test('same size does not change strokes', () => {
     pad.resize();
     assert.deepEqual(pad.toData(), before);
 });
+
+test('an undone clear comes back at the new size', () => {
+    const { canvas, pad } = setup();
+    pad.clear();
+    canvas.setRect(200, 100);
+    pad.resize();
+    pad.undo();
+    const point = pad.strokes[0][1];
+    assert.equal(point.x, 100);
+    assert.equal(point.y, 50);
+});

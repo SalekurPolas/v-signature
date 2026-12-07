@@ -56,6 +56,10 @@ interface Point {
     lineJoin?: string;
 }
 
+type HistoryEntry =
+    | { type: 'stroke'; stroke: Point[] }
+    | { type: 'clear'; strokes: Point[][] };
+
 declare class vSignature {
     inputSelector: string | HTMLElement;
     canvasSelector: string | HTMLElement | null;
@@ -82,7 +86,7 @@ declare class vSignature {
 
     strokes: Point[][];
     currentStroke: Point[];
-    redoStack: Point[][];
+    redoStack: HistoryEntry[];
 
     constructor(input: string | HTMLElement, config?: vSignatureConfig);
 

@@ -79,6 +79,7 @@ class vSignature {
         this.strokes = [];
         this.currentStroke = [];
         this.redoStack = [];
+        this._history = [];
         this._activePointerId = null;
         this._domListeners = [];
     
@@ -253,7 +254,12 @@ class vSignature {
 
     // every stroke the pad keeps, including ones that undo/redo can bring back
     _allStoredStrokes() {
-        return [...this.strokes, ...this.redoStack];
+        const all = [...this.strokes];
+        for (const entry of [...this._history, ...this.redoStack]) {
+            if (entry.type === 'clear') all.push(...entry.strokes);
+            else if (entry.type === 'stroke' && entry.stroke) all.push(entry.stroke);
+        }
+        return all;
     }
 
     _scaleStrokes(scaleX, scaleY) {
@@ -378,7 +384,6 @@ class vSignature {
         this.currentStroke = [point];
         [this.lastX, this.lastY] = [position.x, position.y];
         
-        this.redoStack = [];
         this.lastWidth = (this.options.minWidth || this.options.lineWidth + (this.options.maxWidth || this.options.lineWidth)) / 2;
 
         if (this.onBegin) {
@@ -470,6 +475,8 @@ class vSignature {
         if (this.currentStroke.length > 0) {
             this.strokes.push(this.currentStroke);
             this.currentStroke = [];
+            this._history.push({ type: 'stroke' });
+            this.redoStack = [];
         }
 
         this._updateValue();
@@ -649,25 +656,44 @@ class vSignature {
     }
 
     undo() {
-        if (this.strokes.length === 0) return;
-        const stroke = this.strokes.pop();
-        this.redoStack.push(stroke);
+        const entry = this._history.pop();
+        if (!entry) return;
+
+        if (entry.type === 'clear') {
+            this.redoStack.push({ type: 'clear', strokes: entry.strokes });
+            this.strokes = entry.strokes;
+        } else {
+            this.redoStack.push({ type: 'stroke', stroke: this.strokes.pop() });
+        }
+
         this._redraw();
         this._updateValue();
     }
 
     redo() {
-        if (this.redoStack.length === 0) return;
-        const stroke = this.redoStack.pop();
-        this.strokes.push(stroke);
+        const entry = this.redoStack.pop();
+        if (!entry) return;
+
+        if (entry.type === 'clear') {
+            this._history.push({ type: 'clear', strokes: this.strokes });
+            this.strokes = [];
+        } else {
+            this.strokes.push(entry.stroke);
+            this._history.push({ type: 'stroke' });
+        }
+
         this._redraw();
         this._updateValue();
     }
 
     clear() {
+        // keep what was cleared so undo() can bring it back
+        if (this.strokes.length > 0) {
+            this._history.push({ type: 'clear', strokes: this.strokes });
+            this.redoStack = [];
+        }
         this.strokes = [];
         this.currentStroke = [];
-        this.redoStack = [];
         if (this.context) {
             this.context.clearRect(0, 0, this.canvasElement.width, this.canvasElement.height);
         }
@@ -1024,6 +1050,7 @@ class vSignature {
         if (!this._isValidData(data)) return false;
         this.strokes = JSON.parse(JSON.stringify(data)); // deep copy
         this.redoStack = [];
+        this._history = [];
         this._redraw();
         this._updateValue();
         return true;
