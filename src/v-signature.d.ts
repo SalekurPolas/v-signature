@@ -126,7 +126,7 @@ declare class vSignature {
 
     toData(): Point[][];
 
-    fromData(data: Point[][]): void;
+    fromData(data: unknown): boolean;
 
     setPen(type: 'default' | 'crosshair' | 'pen' | 'fountain' | 'quill' | 'feather' | 'pencil' | 'custom' | string): void;
 

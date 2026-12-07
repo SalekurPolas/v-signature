@@ -983,15 +983,25 @@ class vSignature {
     }
 
     toData() {
-        return this.strokes;
+        return JSON.parse(JSON.stringify(this.strokes)); // deep copy so callers can't change the pad
+    }
+
+    _isValidData(data) {
+        if (!Array.isArray(data)) return false;
+        return data.every((stroke) => Array.isArray(stroke) && stroke.every((point) =>
+            point !== null && typeof point === 'object' &&
+            typeof point.x === 'number' && Number.isFinite(point.x) &&
+            typeof point.y === 'number' && Number.isFinite(point.y)
+        ));
     }
 
     fromData(data) {
-        if (!Array.isArray(data)) return;
+        if (!this._isValidData(data)) return false;
         this.strokes = JSON.parse(JSON.stringify(data)); // deep copy
         this.redoStack = [];
         this._redraw();
         this._updateValue();
+        return true;
     }
 
     on(event, callback) {
