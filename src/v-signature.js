@@ -231,12 +231,37 @@ class vSignature {
         
         // only update if dimensions actually changed (avoid clearing canvas on unnecessary resizing)
         if (this.canvasElement.width !== width * ratio || this.canvasElement.height !== height * ratio) {
+            // logical size before the change, used to scale the signature to the new size
+            const oldRatio = this._lastRatio || ratio;
+            const oldWidth = this.canvasElement.width / oldRatio;
+            const oldHeight = this.canvasElement.height / oldRatio;
+            if (this._sized && oldWidth > 0 && oldHeight > 0 && (oldWidth !== width || oldHeight !== height)) {
+                this._scaleStrokes(width / oldWidth, height / oldHeight);
+            }
+
             this.canvasElement.width = width * ratio;
             this.canvasElement.height = height * ratio;
             this.context.scale(ratio, ratio);
 
             // redraw signature vector strokes sharply
             this._redraw();
+        }
+
+        this._sized = true;
+        this._lastRatio = ratio;
+    }
+
+    // every stroke the pad keeps, including ones that undo/redo can bring back
+    _allStoredStrokes() {
+        return [...this.strokes, ...this.redoStack];
+    }
+
+    _scaleStrokes(scaleX, scaleY) {
+        for (const stroke of this._allStoredStrokes()) {
+            for (const point of stroke) {
+                point.x *= scaleX;
+                point.y *= scaleY;
+            }
         }
     }
 
