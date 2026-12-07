@@ -29,6 +29,9 @@ interface vSignatureOptions {
     guideLineColor?: string;
     guideLineExport?: boolean;
 
+    // stylus pressure: vary line width with pen pressure
+    pressure?: boolean;
+
     // cursor pointer options
     pen?: 'default' | 'crosshair' | 'pen' | 'fountain' | 'quill' | 'feather' | 'pencil' | 'custom' | string;
 }
@@ -56,6 +59,10 @@ interface Point {
     lineJoin?: string;
 }
 
+type HistoryEntry =
+    | { type: 'stroke'; stroke: Point[] }
+    | { type: 'clear'; strokes: Point[][] };
+
 declare class vSignature {
     inputSelector: string | HTMLElement;
     canvasSelector: string | HTMLElement | null;
@@ -82,7 +89,7 @@ declare class vSignature {
 
     strokes: Point[][];
     currentStroke: Point[];
-    redoStack: Point[][];
+    redoStack: HistoryEntry[];
 
     constructor(input: string | HTMLElement, config?: vSignatureConfig);
 
@@ -92,7 +99,7 @@ declare class vSignature {
 
     draw(e: PointerEvent | MouseEvent): void;
 
-    stopDrawing(): void;
+    stopDrawing(e?: PointerEvent | MouseEvent): void;
 
     pauseDrawing(e: PointerEvent | MouseEvent): void;
 
@@ -126,7 +133,7 @@ declare class vSignature {
 
     toData(): Point[][];
 
-    fromData(data: Point[][]): void;
+    fromData(data: unknown): boolean;
 
     setPen(type: 'default' | 'crosshair' | 'pen' | 'fountain' | 'quill' | 'feather' | 'pencil' | 'custom' | string): void;
 
@@ -136,7 +143,11 @@ declare class vSignature {
 
     pos(e: PointerEvent | MouseEvent): { x: number; y: number };
 
-    on(event: 'change', callback: (data: string | null) => void): void;
+    on(event: 'change', callback: (data: string | null) => void): this;
+    on(event: 'begin', callback: (e: PointerEvent | MouseEvent) => void): this;
+    on(event: 'end', callback: () => void): this;
+
+    off(event: 'change' | 'begin' | 'end', callback?: (...args: any[]) => void): this;
 
     destroy(): void;
 

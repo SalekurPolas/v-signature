@@ -56,7 +56,10 @@ class vSignature {
             guideLineExport: false,
 
             // cursor pointer styles: 'default' | 'pen' | 'feather' | 'pencil' | 'custom' | string
-            pen: 'default'
+            pen: 'default',
+
+            // use stylus pressure (Apple Pencil, Surface pen, etc.) to vary line width
+            pressure: true
         }, flatOptions, options);
     
         this.inputElement = null;
@@ -66,6 +69,7 @@ class vSignature {
         this.undoButton = null;
         this.redoButton = null;
         this.onChange = null;
+        this._events = { begin: [], end: [], change: [] };
         this.resizeObserver = null;
         this._windowResizeHandler = null;
     
@@ -79,8 +83,17 @@ class vSignature {
         this.strokes = [];
         this.currentStroke = [];
         this.redoStack = [];
+        this._history = [];
+        this._activePointerId = null;
+        this._domListeners = [];
     
         this.init();
+    }
+
+    // add a DOM listener and remember it so destroy() can remove it
+    _listen(target, type, handler) {
+        target.addEventListener(type, handler);
+        this._domListeners.push([target, type, handler]);
     }
 
     // helper to resolve string selector or dom element
@@ -132,38 +145,38 @@ class vSignature {
         this.resize();
 
         // setup unified pointer events (handles mouse, touch, and pen)
-        this.canvasElement.addEventListener('pointerdown', (e) => this.startDrawing(e));
-        this.canvasElement.addEventListener('pointermove', (e) => this.draw(e));
-        this.canvasElement.addEventListener('pointerup', () => this.stopDrawing());
-        this.canvasElement.addEventListener('pointercancel', () => this.stopDrawing());
+        this._listen(this.canvasElement, 'pointerdown', (e) => this.startDrawing(e));
+        this._listen(this.canvasElement, 'pointermove', (e) => this.draw(e));
+        this._listen(this.canvasElement, 'pointerup', (e) => this.stopDrawing(e));
+        this._listen(this.canvasElement, 'pointercancel', (e) => this.stopDrawing(e));
         
         // kept for backwards compatibility
-        this.canvasElement.addEventListener('pointerleave', (e) => this.pauseDrawing(e));
-        this.canvasElement.addEventListener('pointerenter', (e) => this.resumeDrawing(e));
+        this._listen(this.canvasElement, 'pointerleave', (e) => this.pauseDrawing(e));
+        this._listen(this.canvasElement, 'pointerenter', (e) => this.resumeDrawing(e));
 
         if (this.clearButton) {
-            this.clearButton.addEventListener('click', (e) => {
+            this._listen(this.clearButton, 'click', (e) => {
                 e.preventDefault();
                 this.clear();
             });
         }
 
         if (this.saveButton) {
-            this.saveButton.addEventListener('click', (e) => {
+            this._listen(this.saveButton, 'click', (e) => {
                 e.preventDefault();
                 this.downloadPNG();
             });
         }
 
         if (this.undoButton) {
-            this.undoButton.addEventListener('click', (e) => {
+            this._listen(this.undoButton, 'click', (e) => {
                 e.preventDefault();
                 this.undo();
             });
         }
 
         if (this.redoButton) {
-            this.redoButton.addEventListener('click', (e) => {
+            this._listen(this.redoButton, 'click', (e) => {
                 e.preventDefault();
                 this.redo();
             });
@@ -172,7 +185,7 @@ class vSignature {
         // setup window resize listener to keep layout crisp and redraw strokes dynamically
         if (typeof window !== 'undefined') {
             this._windowResizeHandler = () => this.resize();
-            window.addEventListener('resize', this._windowResizeHandler);
+            this._listen(window, 'resize', this._windowResizeHandler);
         }
 
         // setup ResizeObserver to detect when container or modal becomes visible or resizes
@@ -221,14 +234,50 @@ class vSignature {
 
         const ratio = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
         
-        // only update if dimensions actually changed (avoid clearing canvas on unnecessary resizing)
-        if (this.canvasElement.width !== width * ratio || this.canvasElement.height !== height * ratio) {
-            this.canvasElement.width = width * ratio;
-            this.canvasElement.height = height * ratio;
+        const sizeChanged = width !== this._logicalWidth || height !== this._logicalHeight;
+        const ratioChanged = ratio !== this._lastRatio;
+
+        // only update if the logical size or pixel ratio changed (avoid clearing canvas on unnecessary resizing)
+        if (sizeChanged || ratioChanged) {
+            // scale the signature to the new logical size, keeping its proportions
+            if (this._sized && sizeChanged && this._logicalWidth > 0 && this._logicalHeight > 0) {
+                const scale = Math.min(width / this._logicalWidth, height / this._logicalHeight);
+                if (scale !== 1) this._scaleStrokes(scale);
+            }
+
+            // remember the logical size ourselves: canvas pixel sizes are integers and would drift
+            this._logicalWidth = width;
+            this._logicalHeight = height;
+            this._lastRatio = ratio;
+
+            this.canvasElement.width = Math.round(width * ratio);
+            this.canvasElement.height = Math.round(height * ratio);
             this.context.scale(ratio, ratio);
 
             // redraw signature vector strokes sharply
             this._redraw();
+        }
+
+        this._sized = true;
+    }
+
+    // every stroke the pad keeps, including ones that undo/redo can bring back
+    _allStoredStrokes() {
+        // a Set, because undo/redo can share the same stroke arrays between entries
+        const all = new Set(this.strokes);
+        for (const entry of [...this._history, ...this.redoStack]) {
+            if (entry.type === 'clear') entry.strokes.forEach((stroke) => all.add(stroke));
+            else if (entry.type === 'stroke' && entry.stroke) all.add(entry.stroke);
+        }
+        return [...all];
+    }
+
+    _scaleStrokes(scale) {
+        for (const stroke of this._allStoredStrokes()) {
+            for (const point of stroke) {
+                point.x *= scale;
+                point.y *= scale;
+            }
         }
     }
 
@@ -320,11 +369,26 @@ class vSignature {
 
     startDrawing(e) {
         if (this.options.disabled) return;
+
+        // only the primary pointer draws: ignore extra fingers, palms and non-main mouse buttons
+        if (e.isPrimary === false) return;
+        if (e.pointerType === 'mouse' && typeof e.button === 'number' && e.button !== 0) return;
+
+        if (this.isDrawing) {
+            // a new primary pointer of the same type means the old one ended without a pointerup
+            // (e.g. the pad was hidden mid-stroke); finish that stroke instead of locking the pad
+            const samePointer = e.pointerId === this._activePointerId;
+            const sameType = e.pointerType === this._activePointerType;
+            if (samePointer || !sameType) return;
+            this.stopDrawing();
+        }
         
         // Ensure canvas dimensions match container layout before first point is captured
         this.resize();
 
         this.isDrawing = true;
+        this._activePointerId = e.pointerId !== undefined ? e.pointerId : null;
+        this._activePointerType = e.pointerType;
         
         // capture pointer events (crucial for smooth drawing outside boundaries)
         try {
@@ -340,9 +404,9 @@ class vSignature {
         this.currentStroke = [point];
         [this.lastX, this.lastY] = [position.x, position.y];
         
-        this.redoStack = [];
         this.lastWidth = (this.options.minWidth || this.options.lineWidth + (this.options.maxWidth || this.options.lineWidth)) / 2;
 
+        this._emit('begin', e);
         if (this.onBegin) {
             this.onBegin(e);
         }
@@ -350,6 +414,7 @@ class vSignature {
 
     draw(e) {
         if (this.options.disabled || !this.isDrawing) return;
+        if (!this._isActivePointer(e)) return;
 
         const position = this.pos(e);
         const point = { x: position.x, y: position.y, time: Date.now() };
@@ -368,6 +433,10 @@ class vSignature {
         }
 
         const params = this._resolvePenParams(velocity);
+
+        // smoothing keeps using the width before pressure is applied
+        this.lastWidth = params.width;
+        params.width *= this._pressureFactor(e);
         
         // store computed values inside the point coordinates for redraws and exports
         point.width = params.width;
@@ -375,8 +444,6 @@ class vSignature {
         point.shadowBlur = params.shadowBlur;
         point.shadowColor = params.shadowColor;
         point.lineJoin = params.lineJoin;
-        
-        this.lastWidth = params.width;
 
         this.context.lineCap = 'round';
         this.context.lineJoin = params.lineJoin;
@@ -415,17 +482,37 @@ class vSignature {
         [this.lastX, this.lastY] = [position.x, position.y];
     }
 
-    stopDrawing() {
+    // 0.5 pressure keeps the width, 1.0 makes it 1.5x, 0.1 makes it 0.6x
+    _pressureFactor(e) {
+        if (!this.options.pressure || !e || e.pointerType !== 'pen') return 1;
+        const pressure = e.pressure;
+        if (typeof pressure !== 'number' || !(pressure > 0) || pressure > 1) return 1;
+        return 0.5 + pressure;
+    }
+
+    _isActivePointer(e) {
+        if (!e || e.pointerId === undefined || this._activePointerId === null || this._activePointerId === undefined) {
+            return true;
+        }
+        return e.pointerId === this._activePointerId;
+    }
+
+    stopDrawing(e) {
         if (!this.isDrawing) return;
+        if (!this._isActivePointer(e)) return;
         this.isDrawing = false;
+        this._activePointerId = null;
         
         if (this.currentStroke.length > 0) {
             this.strokes.push(this.currentStroke);
             this.currentStroke = [];
+            this._history.push({ type: 'stroke' });
+            this.redoStack = [];
         }
 
         this._updateValue();
 
+        this._emit('end');
         if (this.onEnd) {
             this.onEnd();
         }
@@ -595,31 +682,51 @@ class vSignature {
         const dataURL = this.strokes.length > 0 ? this.canvasElement.toDataURL() : '';
         this.inputElement.value = dataURL;
 
+        this._emit('change', dataURL || null);
         if (this.onChange) {
             this.onChange(dataURL || null);
         }
     }
 
     undo() {
-        if (this.strokes.length === 0) return;
-        const stroke = this.strokes.pop();
-        this.redoStack.push(stroke);
+        const entry = this._history.pop();
+        if (!entry) return;
+
+        if (entry.type === 'clear') {
+            this.redoStack.push({ type: 'clear', strokes: entry.strokes });
+            this.strokes = entry.strokes;
+        } else {
+            this.redoStack.push({ type: 'stroke', stroke: this.strokes.pop() });
+        }
+
         this._redraw();
         this._updateValue();
     }
 
     redo() {
-        if (this.redoStack.length === 0) return;
-        const stroke = this.redoStack.pop();
-        this.strokes.push(stroke);
+        const entry = this.redoStack.pop();
+        if (!entry) return;
+
+        if (entry.type === 'clear') {
+            this._history.push({ type: 'clear', strokes: this.strokes });
+            this.strokes = [];
+        } else {
+            this.strokes.push(entry.stroke);
+            this._history.push({ type: 'stroke' });
+        }
+
         this._redraw();
         this._updateValue();
     }
 
     clear() {
+        // keep what was cleared so undo() can bring it back
+        if (this.strokes.length > 0) {
+            this._history.push({ type: 'clear', strokes: this.strokes });
+            this.redoStack = [];
+        }
         this.strokes = [];
         this.currentStroke = [];
-        this.redoStack = [];
         if (this.context) {
             this.context.clearRect(0, 0, this.canvasElement.width, this.canvasElement.height);
         }
@@ -627,6 +734,7 @@ class vSignature {
             this.inputElement.value = '';
         }
         this._redraw(); // draws watermark/guides again on clean pad
+        this._emit('change', null);
         if (this.onChange) {
             this.onChange(null);
         }
@@ -960,20 +1068,48 @@ class vSignature {
     }
 
     toData() {
-        return this.strokes;
+        return JSON.parse(JSON.stringify(this.strokes)); // deep copy so callers can't change the pad
+    }
+
+    _isValidData(data) {
+        if (!Array.isArray(data)) return false;
+        return data.every((stroke) => Array.isArray(stroke) && stroke.every((point) =>
+            point !== null && typeof point === 'object' &&
+            typeof point.x === 'number' && Number.isFinite(point.x) &&
+            typeof point.y === 'number' && Number.isFinite(point.y)
+        ));
     }
 
     fromData(data) {
-        if (!Array.isArray(data)) return;
+        if (!this._isValidData(data)) return false;
         this.strokes = JSON.parse(JSON.stringify(data)); // deep copy
         this.redoStack = [];
+        // fresh history: each loaded stroke can be undone, like before
+        this._history = this.strokes.map(() => ({ type: 'stroke' }));
         this._redraw();
         this._updateValue();
+        return true;
     }
 
     on(event, callback) {
-        if (event === 'change') {
-            this.onChange = callback;
+        if (this._events[event] && typeof callback === 'function') {
+            this._events[event].push(callback);
+        }
+        return this;
+    }
+
+    off(event, callback) {
+        if (!this._events[event]) return this;
+        this._events[event] = callback
+            ? this._events[event].filter((fn) => fn !== callback)
+            : [];
+        return this;
+    }
+
+    _emit(event, ...args) {
+        // iterate over a copy so listeners can remove themselves safely
+        for (const fn of [...(this._events[event] || [])]) {
+            fn(...args);
         }
     }
 
@@ -1042,10 +1178,14 @@ class vSignature {
             this.resizeObserver = null;
         }
 
-        if (this._windowResizeHandler && typeof window !== 'undefined') {
-            window.removeEventListener('resize', this._windowResizeHandler);
-            this._windowResizeHandler = null;
+        for (const [target, type, handler] of this._domListeners) {
+            target.removeEventListener(type, handler);
         }
+        this._domListeners = [];
+        this._windowResizeHandler = null;
+
+        this.isDrawing = false;
+        this._activePointerId = null;
     }
 
     isEmpty() {
